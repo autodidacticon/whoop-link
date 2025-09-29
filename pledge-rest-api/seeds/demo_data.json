@@ -1,0 +1,66 @@
+{
+  "users": [
+    {
+      "username": "alice",
+      "email": "alice@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-alice-001",
+      "pledges": [
+        {
+          "amount": "50.00",
+          "task": "Run 10 kilometers in under 50 minutes",
+          "deadline": "2025-10-05T12:00:00Z",
+          "status": "active",
+          "evaluation_criterion": "running_distance",
+          "evaluations": []
+        },
+        {
+          "amount": "20.00",
+          "task": "Get 8 hours of quality sleep tonight",
+          "deadline": "2025-10-03T08:00:00Z",
+          "status": "completed",
+          "evaluation_criterion": "sleep_hours",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-02T08:05:00Z",
+              "completed": true,
+              "notes": "Average sleep 8.1h",
+              "data_snapshot": {"avg_sleep_hours": 8.1}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "username": "bob",
+      "email": "bob@example.com",
+      "whoop_connected": false,
+      "whoop_user_id": null,
+      "pledges": [
+        {
+          "amount": "100.00",
+          "task": "Complete a 50 kilometer cycling route",
+          "deadline": "2025-10-10T15:00:00Z",
+          "status": "active",
+          "evaluation_criterion": "cycling_distance",
+          "evaluations": []
+        },
+        {
+          "amount": "35.00",
+          "task": "Complete 3 strength training sessions this week",
+          "deadline": "2025-10-07T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "strength_sessions",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-01T12:00:00Z",
+              "completed": false,
+              "notes": "0/3 sessions completed so far",
+              "data_snapshot": {"sessions_completed": 0}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

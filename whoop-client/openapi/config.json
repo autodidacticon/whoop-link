@@ -1,0 +1,5 @@
+{
+  "library": "asyncio",
+  "packageName": "whoop_client",
+  "projectName": "whoop_client"
+}

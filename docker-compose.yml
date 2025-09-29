@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wp_postgres
+    environment:
+      POSTGRES_DB: wellness_pledge
+      POSTGRES_USER: wp_user
+      POSTGRES_PASSWORD: wp_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  atlas-migrate:
+    image: arigaio/atlas:latest
+    container_name: wp_atlas_migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://wp_user:wp_password@postgres:5432/wellness_pledge?sslmode=disable
+    volumes:
+      - ./:/workspace
+    working_dir: /workspace/pledge-rest-api/atlas
+    # Uses pledge-rest-api/atlas/atlas.hcl which reads DATABASE_URL and dir file://atlas/migrations
+    command: "migrate apply --env local"
+    profiles: ["migrate"]
+
+  seed-demo:
+    image: python:3.13-slim
+    container_name: wp_seed_demo
+    depends_on:
+      atlas-migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+psycopg://wp_user:wp_password@postgres:5432/wellness_pledge
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    working_dir: /workspace/pledge-rest-api
+    volumes:
+      - ./:/workspace
+    command: bash -lc "pip install -q sqlmodel psycopg[binary] && python -m seeds.seed_demo"
+    profiles: ["seed"]
+
+volumes:
+  pgdata:
