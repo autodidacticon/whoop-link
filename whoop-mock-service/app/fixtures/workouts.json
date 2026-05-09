@@ -1,0 +1,62 @@
+{
+  "records": [
+    {
+      "id": 5000,
+      "user_id": 12345,
+      "created_at": "2025-01-08T13:45:00Z",
+      "updated_at": "2025-01-08T13:45:00Z",
+      "start": "2025-01-08T12:00:00Z",
+      "end": "2025-01-08T13:00:00Z",
+      "timezone_offset": "-05:00",
+      "sport_id": 1,
+      "score_state": "SCORED",
+      "score": {
+        "strain": 15.8,
+        "average_heart_rate": 155,
+        "max_heart_rate": 182,
+        "kilojoule": 3200,
+        "percent_recorded": 100.0,
+        "distance_meter": 10000.0,
+        "altitude_gain_meter": 120.0,
+        "altitude_change_meter": 115.0,
+        "zone_duration": {
+          "zone_zero_milli": 0,
+          "zone_one_milli": 600000,
+          "zone_two_milli": 1800000,
+          "zone_three_milli": 1200000,
+          "zone_four_milli": 0,
+          "zone_five_milli": 0
+        }
+      }
+    },
+    {
+      "id": 5001,
+      "user_id": 12345,
+      "created_at": "2025-01-07T10:30:00Z",
+      "updated_at": "2025-01-07T10:30:00Z",
+      "start": "2025-01-07T09:00:00Z",
+      "end": "2025-01-07T10:30:00Z",
+      "timezone_offset": "-05:00",
+      "sport_id": 63,
+      "score_state": "SCORED",
+      "score": {
+        "strain": 12.4,
+        "average_heart_rate": 142,
+        "max_heart_rate": 168,
+        "kilojoule": 4100,
+        "percent_recorded": 100.0,
+        "distance_meter": 25000.0,
+        "altitude_gain_meter": null,
+        "altitude_change_meter": null,
+        "zone_duration": {
+          "zone_zero_milli": 0,
+          "zone_one_milli": 1200000,
+          "zone_two_milli": 3000000,
+          "zone_three_milli": 1200000,
+          "zone_four_milli": 0,
+          "zone_five_milli": 0
+        }
+      }
+    }
+  ]
+}

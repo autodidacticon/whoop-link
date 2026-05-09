@@ -1,0 +1,12 @@
+{
+  "name": "ws-relay",
+  "version": "0.1.0",
+  "description": "WebSocket relay server for inter-process Claude Code communication",
+  "type": "module",
+  "scripts": {
+    "start": "bun run server.ts",
+    "dev": "bun --watch run server.ts",
+    "daemon": "bun run daemon.ts",
+    "daemon:dev": "bun --watch run daemon.ts"
+  }
+}

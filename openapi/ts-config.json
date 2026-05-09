@@ -2,5 +2,6 @@
   "apiPackage": "api",
   "modelPackage": "model",
   "withSeparateModelsAndApi": true,
-  "withInterfaces": true
+  "withInterfaces": true,
+  "useSingleRequestParameter": true
 }

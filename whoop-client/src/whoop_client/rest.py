@@ -12,6 +12,7 @@
 """  # noqa: E501
 
 
+import asyncio
 import io
 import json
 import logging
@@ -24,6 +25,12 @@ from urllib.parse import urlencode, quote_plus
 from whoop_client.exceptions import ApiException, ApiValueError
 
 logger = logging.getLogger(__name__)
+
+# Retry configuration
+MAX_RETRIES = 3
+RETRY_BASE_DELAY = 1.0  # seconds
+RETRY_MAX_DELAY = 30.0  # seconds
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class RESTResponse(io.IOBase):
@@ -173,19 +180,57 @@ class RESTClientObject:
                          declared content type."""
                 raise ApiException(status=0, reason=msg)
 
-        r = await self.pool_manager.request(**args)
-        if _preload_content:
+        last_exception = None
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                r = await self.pool_manager.request(**args)
+                if _preload_content:
+                    data = await r.read()
+                    r = RESTResponse(r, data)
 
-            data = await r.read()
-            r = RESTResponse(r, data)
+                    # log response body
+                    logger.debug("response body: %s", r.data)
 
-            # log response body
-            logger.debug("response body: %s", r.data)
+                    if r.status in RETRYABLE_STATUS_CODES and attempt < MAX_RETRIES:
+                        # Parse Retry-After header if present
+                        retry_after = r.getheader("Retry-After")
+                        if retry_after:
+                            try:
+                                delay = float(retry_after)
+                            except (ValueError, TypeError):
+                                delay = RETRY_BASE_DELAY * (2 ** attempt)
+                        else:
+                            delay = RETRY_BASE_DELAY * (2 ** attempt)
+                        delay = min(delay, RETRY_MAX_DELAY)
 
-            if not 200 <= r.status <= 299:
-                raise ApiException(http_resp=r)
+                        logger.warning(
+                            "Retryable status %d on attempt %d/%d, retrying in %.1fs",
+                            r.status, attempt + 1, MAX_RETRIES + 1, delay
+                        )
+                        await asyncio.sleep(delay)
+                        continue
 
-        return r
+                    if not 200 <= r.status <= 299:
+                        raise ApiException(http_resp=r)
+
+                return r
+
+            except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                last_exception = e
+                if attempt < MAX_RETRIES:
+                    delay = min(RETRY_BASE_DELAY * (2 ** attempt), RETRY_MAX_DELAY)
+                    logger.warning(
+                        "Connection error on attempt %d/%d: %s, retrying in %.1fs",
+                        attempt + 1, MAX_RETRIES + 1, str(e), delay
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                raise ApiException(status=0, reason=f"Connection failed after {MAX_RETRIES + 1} attempts: {str(e)}")
+
+        # Should not reach here, but just in case
+        if last_exception:
+            raise ApiException(status=0, reason=f"Request failed after {MAX_RETRIES + 1} attempts: {str(last_exception)}")
+        raise ApiException(status=0, reason=f"Request failed after {MAX_RETRIES + 1} attempts")
 
     async def get_request(self, url, headers=None, query_params=None,
                   _preload_content=True, _request_timeout=None):

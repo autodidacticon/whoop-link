@@ -1,0 +1,231 @@
+{
+  "users": [
+    {
+      "username": "alice_runner",
+      "email": "alice@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-alice-001",
+      "pledges": [
+        {
+          "amount": "50.00",
+          "task": "Run 20 miles this week",
+          "deadline": "2025-10-25T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "running_distance",
+          "target_value": 20.0,
+          "target_unit": "miles",
+          "evaluations": []
+        },
+        {
+          "amount": "75.00",
+          "task": "Complete 5 runs of at least 30 minutes each",
+          "deadline": "2025-10-22T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "running_duration",
+          "target_value": 5.0,
+          "target_unit": "sessions",
+          "evaluations": []
+        },
+        {
+          "amount": "20.00",
+          "task": "Get 8 hours of quality sleep for 5 nights",
+          "deadline": "2025-10-03T08:00:00Z",
+          "status": "completed",
+          "evaluation_criterion": "sleep_score",
+          "target_value": 8.0,
+          "target_unit": "hours",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-04T08:05:00Z",
+              "completed": true,
+              "actual_value": 8.2,
+              "actual_unit": "hours",
+              "notes": "Average sleep 8.2h over 5 nights",
+              "data_snapshot": {"avg_sleep_hours": 8.2, "nights": 5}
+            }
+          ]
+        },
+        {
+          "amount": "100.00",
+          "task": "Burn 3000 calories this week",
+          "deadline": "2025-10-24T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "calories_burned",
+          "target_value": 3000.0,
+          "target_unit": "calories",
+          "evaluations": []
+        }
+      ]
+    },
+    {
+      "username": "bob_cyclist",
+      "email": "bob@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-bob-002",
+      "pledges": [
+        {
+          "amount": "60.00",
+          "task": "Cycle 50 miles this week",
+          "deadline": "2025-10-26T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "cycling_distance",
+          "target_value": 50.0,
+          "target_unit": "miles",
+          "evaluations": []
+        },
+        {
+          "amount": "40.00",
+          "task": "Complete 3 cycling sessions of 60 minutes",
+          "deadline": "2025-10-23T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "cycling_duration",
+          "target_value": 3.0,
+          "target_unit": "sessions",
+          "evaluations": []
+        },
+        {
+          "amount": "35.00",
+          "task": "Complete 3 strength training sessions this week",
+          "deadline": "2025-10-07T23:59:59Z",
+          "status": "failed",
+          "evaluation_criterion": "strength_training_sessions",
+          "target_value": 3.0,
+          "target_unit": "sessions",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-08T12:00:00Z",
+              "completed": false,
+              "actual_value": 1.0,
+              "actual_unit": "sessions",
+              "notes": "Only completed 1/3 sessions - failed to meet goal",
+              "data_snapshot": {"sessions_completed": 1, "total_required": 3}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "username": "charlie_lifter",
+      "email": "charlie@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-charlie-003",
+      "pledges": [
+        {
+          "amount": "80.00",
+          "task": "Complete 4 strength training sessions this week",
+          "deadline": "2025-10-25T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "strength_training_sessions",
+          "target_value": 4.0,
+          "target_unit": "sessions",
+          "evaluations": []
+        },
+        {
+          "amount": "50.00",
+          "task": "Achieve recovery score above 80% for 5 days",
+          "deadline": "2025-10-27T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "recovery_score",
+          "target_value": 80.0,
+          "target_unit": "percentage",
+          "evaluations": []
+        }
+      ]
+    },
+    {
+      "username": "diana_sleeper",
+      "email": "diana@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-diana-004",
+      "pledges": [
+        {
+          "amount": "30.00",
+          "task": "Maintain sleep score above 85% for 7 nights",
+          "deadline": "2025-10-28T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "sleep_score",
+          "target_value": 85.0,
+          "target_unit": "percentage",
+          "evaluations": []
+        },
+        {
+          "amount": "45.00",
+          "task": "Get 8 hours sleep for 5 consecutive nights",
+          "deadline": "2025-10-24T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "sleep_score",
+          "target_value": 8.0,
+          "target_unit": "hours",
+          "evaluations": []
+        }
+      ]
+    },
+    {
+      "username": "eve_athlete",
+      "email": "eve@example.com",
+      "whoop_connected": true,
+      "whoop_user_id": "whoop-eve-005",
+      "pledges": [
+        {
+          "amount": "120.00",
+          "task": "Spend 180 minutes in heart rate zone 4-5 this week",
+          "deadline": "2025-10-26T23:59:59Z",
+          "status": "active",
+          "evaluation_criterion": "heart_rate_zones",
+          "target_value": 180.0,
+          "target_unit": "minutes",
+          "evaluations": []
+        },
+        {
+          "amount": "25.00",
+          "task": "Complete running goal from last month",
+          "deadline": "2025-09-30T23:59:59Z",
+          "status": "completed",
+          "evaluation_criterion": "running_distance",
+          "target_value": 15.0,
+          "target_unit": "miles",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-01T08:00:00Z",
+              "completed": true,
+              "actual_value": 18.5,
+              "actual_unit": "miles",
+              "notes": "Successfully completed 18.5 miles total",
+              "data_snapshot": {
+                "workouts": [
+                  {"date": "2025-09-26", "distance": 5.2},
+                  {"date": "2025-09-28", "distance": 6.1},
+                  {"date": "2025-09-30", "distance": 7.2}
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "amount": "50.00",
+          "task": "Failed cycling goal from last week",
+          "deadline": "2025-10-15T23:59:59Z",
+          "status": "failed",
+          "evaluation_criterion": "cycling_distance",
+          "target_value": 40.0,
+          "target_unit": "miles",
+          "evaluations": [
+            {
+              "evaluated_at": "2025-10-16T09:00:00Z",
+              "completed": false,
+              "actual_value": 28.3,
+              "actual_unit": "miles",
+              "notes": "Only completed 28.3 miles, fell short of 40 mile goal",
+              "data_snapshot": {
+                "workouts": [
+                  {"date": "2025-10-12", "distance": 12.5},
+                  {"date": "2025-10-14", "distance": 15.8}
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

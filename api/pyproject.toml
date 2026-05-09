@@ -1,0 +1,32 @@
+[project]
+name = "pledge-rest-api"
+version = "0.1.0"
+description = "Fitness pledge REST API"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi[standard]>=0.117.1",
+    "sqlmodel>=0.0.25",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "testcontainers>=4.13.1",
+    "python-multipart>=0.0.6",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "python-dotenv>=1.0.0",
+    "slowapi>=0.1.9",
+    "structlog>=23.2.0",
+    "httpx>=0.25.0",
+    "pydantic-settings>=2.0.0",
+    "uvicorn[standard]>=0.24.0",
+    "psycopg2-binary>=2.9.10",
+    "pytest-asyncio>=1.2.0",
+    "whoop-client",
+    "apscheduler>=3.10.4",
+]
+
+[project.scripts]
+wp-seed-demo = "seeds.seed_demo:main"
+
+[tool.uv.sources]
+whoop-client = { path = "../whoop-client" }

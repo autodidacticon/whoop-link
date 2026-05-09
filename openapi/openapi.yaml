@@ -5,6 +5,53 @@ info:
     A comprehensive API for managing fitness pledges with Whoop device integration.
     Users can create pledges to complete fitness activities, and the system automatically
     evaluates completion based on Whoop device data.
+
+    ## Rate Limiting
+
+    All endpoints are rate-limited using a per-IP sliding window. Limits vary by endpoint type:
+
+    | Endpoint Type | Limit | Examples |
+    |---------------|-------|---------|
+    | Read (GET) | 100/minute | List users, list pledges, get pledge by ID |
+    | Write (POST/PUT/PATCH) | 20–30/minute | Create pledge, update pledge |
+    | Auth | 20/minute | OAuth authorize, callback, token exchange |
+    | WHOOP proxy | 30/minute | Workout, recovery, sleep data |
+
+    When a rate limit is exceeded, the API returns a `429 Too Many Requests` response with a `Retry-After` header indicating seconds to wait. Rate limiting can be disabled in development via the `RATE_LIMIT_ENABLED` environment variable.
+
+    ## Authentication
+
+    The API uses two authentication methods:
+    - **OAuth2**: WHOOP device authorization via OAuth 2.0 authorization code flow
+    - **Bearer JWT**: Token-based auth for API requests after OAuth login
+
+    All state-changing endpoints require Bearer token authentication via the `Authorization` header. Cookie-based auth is not used, which inherently mitigates CSRF attacks.
+
+    ## Testing
+
+    A development server runs at `http://localhost:8000/v1`. For testing without a real WHOOP device, set `WHOOP_API_MODE=mock` and run the mock service at `http://localhost:8001`.
+
+    Example curl commands:
+
+    ```bash
+    # Health check
+    curl http://localhost:8000/v1/health
+
+    # List public pledges (no auth required)
+    curl http://localhost:8000/v1/pledges/public
+
+    # List evaluation presets (no auth required)
+    curl http://localhost:8000/v1/pledges/evaluation-presets
+
+    # Authenticated request (replace TOKEN with JWT)
+    curl -H "Authorization: Bearer TOKEN" http://localhost:8000/v1/users/me
+
+    # Create a pledge
+    curl -X POST http://localhost:8000/v1/pledges \
+      -H "Authorization: Bearer TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"amount":"50.00","task_description":"Run 5km this week","evaluation_criterion":"running_distance","target_value":5.0,"target_unit":"km","deadline":"2024-01-22T00:00:00Z"}'
+    ```
   version: 1.0.0
   contact:
     name: Whoop-Link API Support
@@ -86,10 +133,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+              example:
+                access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                refresh_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                token_type: "bearer"
+                expires_in: 1800
+                user:
+                  id: 1
+                  username: "jane_runner"
+                  email: "jane@example.com"
+                  whoop_user_id: "12345"
+                  whoop_connected: true
+                  created_at: "2024-01-10T08:00:00Z"
+                  updated_at: "2024-01-15T10:30:00Z"
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -156,8 +218,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+              example:
+                id: 1
+                username: "jane_runner"
+                email: "jane@example.com"
+                whoop_user_id: "12345"
+                whoop_connected: true
+                created_at: "2024-01-10T08:00:00Z"
+                updated_at: "2024-01-15T10:30:00Z"
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -196,8 +268,6 @@ paths:
       summary: List all users
       description: Retrieve a paginated list of all users with optional filtering
       operationId: listUsers
-      security:
-        - BearerAuth: []
       parameters:
         - name: page
           in: query
@@ -252,8 +322,6 @@ paths:
       summary: Get user by ID
       description: Retrieve a specific user's profile and statistics
       operationId: getUserById
-      security:
-        - BearerAuth: []
       parameters:
         - name: user_id
           in: path
@@ -275,6 +343,80 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /users/{user_id}/workout:
+    get:
+      tags:
+        - Users
+        - Whoop Data
+      summary: Get user's workout data from Whoop
+      description: |-
+        Retrieve workout data for a specific user from their connected Whoop device.
+        This endpoint proxies the Whoop API workout collection endpoint and requires
+        the user to have an active Whoop connection. The requesting user must be
+        either the target user or have admin privileges.
+      operationId: getUserWorkouts
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: User ID
+        - name: start
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: |-
+            Start time for workout data range in ISO 8601 format (e.g., 2024-01-01T00:00:00.000Z).
+            If not provided, defaults to 7 days ago.
+          example: "2024-01-01T00:00:00.000Z"
+        - name: end
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: |-
+            End time for workout data range in ISO 8601 format (e.g., 2024-01-08T00:00:00.000Z).
+            If not provided, defaults to current time.
+          example: "2024-01-08T00:00:00.000Z"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 25
+          description: Maximum number of workouts to return (1-50)
+        - name: nextToken
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Pagination token for retrieving the next set of results
+      responses:
+        '200':
+          description: Workout data retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutCollection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # Pledge Endpoints
   /pledges:
     get:
@@ -283,8 +425,6 @@ paths:
       summary: List pledges
       description: Retrieve a paginated list of pledges with optional filtering
       operationId: listPledges
-      security:
-        - BearerAuth: []
       parameters:
         - name: page
           in: query
@@ -311,7 +451,6 @@ paths:
           in: query
           schema:
             type: integer
-          description: Filter by user ID
         - name: evaluation_criterion
           in: query
           schema:
@@ -338,8 +477,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PledgeListResponse'
+              example:
+                pledges:
+                  - id: 42
+                    user_id: 1
+                    amount: "50.00"
+                    task_description: "Run 5km this week"
+                    evaluation_criterion: "running_distance"
+                    target_value: 5.0
+                    target_unit: "km"
+                    deadline: "2024-01-22T00:00:00Z"
+                    status: "active"
+                    created_at: "2024-01-15T10:30:00Z"
+                    updated_at: "2024-01-15T10:30:00Z"
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  pages: 1
+                  has_next: false
+                  has_prev: false
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -364,12 +525,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Pledge'
+              example:
+                id: 42
+                user_id: 1
+                amount: "50.00"
+                task_description: "Run 5km this week"
+                evaluation_criterion: "running_distance"
+                target_value: 5.0
+                target_unit: "km"
+                deadline: "2024-01-22T00:00:00Z"
+                status: "active"
+                created_at: "2024-01-15T10:30:00Z"
+                updated_at: "2024-01-15T10:30:00Z"
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -380,8 +555,6 @@ paths:
       summary: Get pledge by ID
       description: Retrieve a specific pledge with its details and evaluation history
       operationId: getPledgeById
-      security:
-        - BearerAuth: []
       parameters:
         - name: pledge_id
           in: path
@@ -477,6 +650,47 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+    patch:
+      tags:
+        - Pledges
+      summary: Partially update pledge
+      description: Update specific fields of a pledge. Status updates require admin privileges.
+      operationId: patchPledge
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: pledge_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Pledge ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PledgeStatusUpdate'
+      responses:
+        '200':
+          description: Pledge updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pledge'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # Health Check
   /health:
     get:
@@ -492,12 +706,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "healthy"
+                timestamp: "2024-01-15T10:30:00Z"
+                services:
+                  database: "up"
+                  whoop_api: "up"
+                  evaluation_engine: "up"
         '503':
           description: API is unhealthy
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "unhealthy"
+                timestamp: "2024-01-15T10:30:00Z"
+                services:
+                  database: "up"
+                  whoop_api: "down"
+                  evaluation_engine: "up"
 
 components:
   securitySchemes:
@@ -633,12 +861,16 @@ components:
           maximum: 1
           description: Pledge completion rate (0-1)
         total_amount_pledged:
-          type: number
           format: decimal
-          description: Total amount pledged in USD
+          type: string
+          pattern: '^\d+(\.\d{1,2})?$'
+          example: "120.00"
+          description: Pledge amount in USD (decimal string for precision, min 0.01, max 10000)
         total_amount_lost:
-          type: number
           format: decimal
+          type: string
+          pattern: '^\d+(\.\d{1,2})?$'
+          example: "120.00"
           description: Total amount lost due to failed pledges
       required:
         - total_pledges
@@ -674,10 +906,11 @@ components:
           type: integer
           description: User ID who created the pledge
         amount:
-          type: number
+          type: string
           format: decimal
-          minimum: 0.01
-          description: Pledge amount in USD
+          pattern: '^\d+(\.\d{1,2})?$'
+          example: "120.00"
+          description: Pledge amount in USD (decimal string for precision)
         task_description:
           type: string
           description: Description of the fitness task
@@ -722,11 +955,11 @@ components:
       type: object
       properties:
         amount:
-          type: number
+          type: string
           format: decimal
-          minimum: 0.01
-          maximum: 10000
-          description: Pledge amount in USD
+          pattern: '^\d+(\.\d{1,2})?$'
+          example: "120.00"
+          description: Pledge amount in USD (decimal string for precision, min 0.01, max 10000)
         task_description:
           type: string
           minLength: 10
@@ -773,6 +1006,21 @@ components:
           format: date-time
           description: Pledge deadline (must be 24H-1week in future)
 
+    PledgeStatusUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - active
+            - completed
+            - failed
+            - expired
+            - cancelled
+          description: New pledge status
+      required:
+        - status
+
     PledgeDetail:
       allOf:
         - $ref: '#/components/schemas/Pledge'
@@ -784,8 +1032,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/PledgeEvaluation'
-            whoop_data:
-              $ref: '#/components/schemas/WhoopData'
 
     PledgeEvaluation:
       type: object
@@ -921,6 +1167,115 @@ components:
         - has_next
         - has_prev
 
+    # Whoop Data Schemas
+    WorkoutCollection:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workout'
+          description: Array of workout records
+        next_token:
+          type: string
+          nullable: true
+          description: Pagination token for next page of results
+      required:
+        - records
+
+    Workout:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier for the workout
+        user_id:
+          type: integer
+          description: Whoop user ID
+        created_at:
+          type: string
+          format: date-time
+          description: Timestamp when workout was created
+        updated_at:
+          type: string
+          format: date-time
+          description: Timestamp when workout was last updated
+        start:
+          type: string
+          format: date-time
+          description: Workout start time
+        end:
+          type: string
+          format: date-time
+          description: Workout end time
+        timezone_offset:
+          type: string
+          description: Timezone offset for the workout
+        sport_id:
+          type: integer
+          description: Sport/activity type identifier
+        score_state:
+          type: string
+          enum: [SCORED, PENDING_SCORE, UNSCORABLE]
+          description: Current scoring state of the workout
+        score:
+          type: object
+          nullable: true
+          properties:
+            strain:
+              type: number
+              format: float
+              description: Workout strain score
+            average_heart_rate:
+              type: integer
+              description: Average heart rate during workout (bpm)
+            max_heart_rate:
+              type: integer
+              description: Maximum heart rate during workout (bpm)
+            kilojoule:
+              type: number
+              format: float
+              description: Energy expended in kilojoules
+            percent_recorded:
+              type: number
+              format: float
+              description: Percentage of workout recorded
+            distance_meter:
+              type: number
+              format: float
+              description: Distance covered in meters
+            altitude_gain_meter:
+              type: number
+              format: float
+              description: Altitude gained in meters
+            altitude_change_meter:
+              type: number
+              format: float
+              description: Net altitude change in meters
+            zone_duration:
+              type: object
+              properties:
+                zone_zero_milli:
+                  type: integer
+                  description: Time in zone 0 (milliseconds)
+                zone_one_milli:
+                  type: integer
+                  description: Time in zone 1 (milliseconds)
+                zone_two_milli:
+                  type: integer
+                  description: Time in zone 2 (milliseconds)
+                zone_three_milli:
+                  type: integer
+                  description: Time in zone 3 (milliseconds)
+                zone_four_milli:
+                  type: integer
+                  description: Time in zone 4 (milliseconds)
+                zone_five_milli:
+                  type: integer
+                  description: Time in zone 5 (milliseconds)
+          description: Workout score data (null if not yet scored)
+
     # Error Schemas
     ErrorResponse:
       type: object
@@ -1037,6 +1392,28 @@ components:
               - field: "deadline"
                 message: "Deadline must be at least 24 hours in the future"
                 value: "2024-01-15T09:00:00Z"
+            timestamp: "2024-01-15T10:30:00Z"
+
+    RateLimitExceeded:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+            example: 60
+        X-RateLimit-Limit:
+          description: Maximum requests allowed per window
+          schema:
+            type: string
+            example: "100/minute"
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "rate_limit_exceeded"
+            message: "Rate limit exceeded. Try again in 60 seconds."
             timestamp: "2024-01-15T10:30:00Z"
 
     InternalServerError:

@@ -1,0 +1,23 @@
+[project]
+name = "evaluator"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "whoop-client",
+    "python-dotenv>=1.1.1",
+    "rq>=2.6.0",
+    "rq-scheduler>=0.14.0",
+    "pledge-api",
+    "aiohttp>=3.8.4",
+]
+
+[tool.uv.sources]
+whoop-client = { path = "../whoop-client" }
+pledge-api = { path = "../pledge-client" }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+]

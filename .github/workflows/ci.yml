@@ -1,0 +1,335 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- Backend API Tests ----------
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: wellness_pledge_test
+          POSTGRES_USER: wp_user
+          POSTGRES_PASSWORD: wp_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wp_user -d wellness_pledge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            api/.venv
+          key: uv-api-${{ runner.os }}-${{ hashFiles('api/uv.lock') }}
+          restore-keys: |
+            uv-api-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: api
+        run: uv sync
+
+      - name: Run tests
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql+psycopg://wp_user:wp_password@localhost:5432/wellness_pledge_test
+          ENVIRONMENT: test
+          SECRET_KEY: test-secret-key
+          WHOOP_CLIENT_ID: mock_client_id
+          WHOOP_CLIENT_SECRET: mock_client_secret
+          WHOOP_API_MODE: mock
+        run: uv run pytest --tb=short -q
+
+  # ---------- Evaluator Tests ----------
+  evaluator-tests:
+    name: Evaluator Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            evaluator/.venv
+          key: uv-evaluator-${{ runner.os }}-${{ hashFiles('evaluator/uv.lock') }}
+          restore-keys: |
+            uv-evaluator-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: evaluator
+        run: uv sync
+
+      - name: Run tests
+        working-directory: evaluator
+        env:
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          API_BASE_URL: http://localhost:8000/v1
+          BEARER_TOKEN: test-token
+        run: uv run pytest --tb=short -q
+
+  # ---------- WHOOP Mock Service Tests ----------
+  mock-service-tests:
+    name: Mock Service Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            whoop-mock-service/.venv
+          key: uv-mock-${{ runner.os }}-${{ hashFiles('whoop-mock-service/uv.lock') }}
+          restore-keys: |
+            uv-mock-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: whoop-mock-service
+        run: uv sync
+
+      - name: Run tests
+        working-directory: whoop-mock-service
+        run: uv run python -m pytest --tb=short -q
+
+  # ---------- Frontend Lint ----------
+  frontend-lint:
+    name: Frontend Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: application/package-lock.json
+
+      - name: Install dependencies
+        working-directory: application
+        run: npm ci
+
+      - name: Run lint
+        working-directory: application
+        run: npm run lint
+
+  # ---------- Frontend Build ----------
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    needs: frontend-lint
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: application/package-lock.json
+
+      - name: Install dependencies
+        working-directory: application
+        run: npm ci
+
+      - name: Build
+        working-directory: application
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/v1
+          NEXT_PUBLIC_WHOOP_API_MODE: mock
+          NEXT_PUBLIC_WHOOP_MOCK_URL: http://localhost:8001
+        run: npm run build
+
+  # ---------- Docker Build Validation ----------
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-lint]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: api/Dockerfile
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build evaluator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: evaluator/Dockerfile
+          push: false
+          cache-from: type=gha,scope=evaluator
+          cache-to: type=gha,mode=max,scope=evaluator
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: application/Dockerfile
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Build mock service image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./whoop-mock-service
+          file: whoop-mock-service/Dockerfile
+          push: false
+          cache-from: type=gha,scope=mock
+          cache-to: type=gha,mode=max,scope=mock
+
+  # ---------- E2E Tests (Optional) ----------
+  e2e-tests:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-build, mock-service-tests]
+    # E2E tests are optional - they won't block PRs from merging
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: application/package-lock.json
+
+      - name: Start PostgreSQL
+        run: |
+          docker run -d \
+            --name wp_postgres \
+            -e POSTGRES_DB=wellness_pledge \
+            -e POSTGRES_USER=wp_user \
+            -e POSTGRES_PASSWORD=wp_password \
+            -p 5432:5432 \
+            --health-cmd "pg_isready -U wp_user -d wellness_pledge" \
+            --health-interval 5s \
+            --health-timeout 5s \
+            --health-retries 10 \
+            postgres:16-alpine
+
+      - name: Wait for PostgreSQL
+        run: |
+          until docker inspect --format='{{.State.Health.Status}}' wp_postgres | grep -q healthy; do
+            sleep 2
+          done
+
+      - name: Install API dependencies
+        working-directory: api
+        run: uv sync
+
+      - name: Install mock service dependencies
+        working-directory: whoop-mock-service
+        run: uv sync
+
+      - name: Install frontend dependencies
+        working-directory: application
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: application
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        working-directory: application
+        env:
+          CI: "true"
+          DATABASE_URL: postgresql+psycopg://wp_user:wp_password@localhost:5432/wellness_pledge
+          SECRET_KEY: test-secret-key
+          WHOOP_CLIENT_ID: mock_client_id
+          WHOOP_CLIENT_SECRET: mock_client_secret
+          WHOOP_API_MODE: mock
+          WHOOP_MOCK_URL: http://localhost:8001
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/v1
+          NEXT_PUBLIC_WHOOP_API_MODE: mock
+          NEXT_PUBLIC_WHOOP_MOCK_URL: http://localhost:8001
+          NEXTAUTH_URL: http://localhost:3000
+          NEXTAUTH_SECRET: test-nextauth-secret
+        run: npx playwright test
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: application/playwright-report/
+          retention-days: 14

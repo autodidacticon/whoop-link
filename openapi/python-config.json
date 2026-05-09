@@ -1,3 +1,5 @@
 {
-    "packageName": "pledge_rest_api"
+    "library": "asyncio",
+    "packageName": "pledge_api",
+    "projectName": "pledge_api"
 }

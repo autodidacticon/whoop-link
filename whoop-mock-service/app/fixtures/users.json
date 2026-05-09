@@ -1,0 +1,16 @@
+{
+  "users": [
+    {
+      "user_id": 12345,
+      "email": "test.athlete@example.com",
+      "first_name": "Test",
+      "last_name": "Athlete"
+    },
+    {
+      "user_id": 67890,
+      "email": "demo.user@example.com",
+      "first_name": "Demo",
+      "last_name": "User"
+    }
+  ]
+}

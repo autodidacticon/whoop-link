@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme {
+  /* WHOOP Brand Colors */
+  --color-whoop-black: #000000;
+  --color-whoop-white: #FFFFFF;
+  --color-whoop-teal: #00F19F;
+  --color-whoop-strain: #0093E7;
+  --color-whoop-recovery-blue: #67AEE6;
+  --color-whoop-sleep: #7BA1BB;
+  --color-whoop-recovery-high: #16EC06;
+  --color-whoop-recovery-medium: #FFDE00;
+  --color-whoop-recovery-low: #FF0026;
+  --color-whoop-bg-start: #283339;
+  --color-whoop-bg-end: #101518;
+}
+
+:root {
+  --background: #101518;
+  --foreground: #FFFFFF;
+}
+
+body {
+  background: linear-gradient(to bottom, #283339, #101518);
+  background-attachment: fixed;
+  color: var(--foreground);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  min-height: 100vh;
+}
+
+@keyframes slide-down-out {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+.animate-slide-down-out {
+  animation: slide-down-out 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}

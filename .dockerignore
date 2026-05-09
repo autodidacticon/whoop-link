@@ -1,0 +1,43 @@
+# Git
+.git
+.gitignore
+
+# CI/CD
+.github
+
+# Documentation
+*.md
+documentation/
+whoop-assets/
+
+# IDE
+.vscode
+.idea
+.claude
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+htmlcov
+.coverage
+coverage.json
+**/.venv
+
+# Node
+application/node_modules
+application/.next
+application/playwright-report
+application/test-results
+
+# Environment files (secrets should be passed via env vars)
+**/.env
+**/.env.local
+**/.env.local.bkp
+**/.env.test
+**/.env.mock
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,25 @@
+services:
+  whoop-mock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: whoop_mock_service
+    ports:
+      - "8001:8001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8001
+      - MOCK_CLIENT_ID=${MOCK_CLIENT_ID:-mock_client_id}
+      - MOCK_CLIENT_SECRET=${MOCK_CLIENT_SECRET:-mock_client_secret}
+      - JWT_SECRET=${JWT_SECRET:-mock_jwt_secret_for_testing_only}
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - RATE_LIMIT_PER_MINUTE=${RATE_LIMIT_PER_MINUTE:-100}
+      - ERROR_SIMULATION_ENABLED=${ERROR_SIMULATION_ENABLED:-false}
+      - ERROR_RATE_PERCENT=${ERROR_RATE_PERCENT:-0}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s

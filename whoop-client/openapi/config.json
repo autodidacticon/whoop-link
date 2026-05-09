@@ -1,4 +1,5 @@
 {
+  "dateTimeFormat": "%Y-%m-%dT%H:%M:%S.%fZ",
   "library": "asyncio",
   "packageName": "whoop_client",
   "projectName": "whoop_client"

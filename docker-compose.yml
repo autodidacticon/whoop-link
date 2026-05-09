@@ -1,4 +1,6 @@
 services:
+  # ---------- Infrastructure ----------
+
   postgres:
     image: postgres:16-alpine
     container_name: wp_postgres
@@ -16,6 +18,23 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: wp_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ---------- Database Migrations ----------
+
   atlas-migrate:
     image: arigaio/atlas:latest
     container_name: wp_atlas_migrate
@@ -25,9 +44,8 @@ services:
     environment:
       DATABASE_URL: postgres://wp_user:wp_password@postgres:5432/wellness_pledge?sslmode=disable
     volumes:
-      - ./:/workspace
-    working_dir: /workspace/pledge-rest-api/atlas
-    # Uses pledge-rest-api/atlas/atlas.hcl which reads DATABASE_URL and dir file://atlas/migrations
+      - ./api:/workspace
+    working_dir: /workspace/atlas
     command: "migrate apply --env local"
     profiles: ["migrate"]
 
@@ -40,11 +58,131 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://wp_user:wp_password@postgres:5432/wellness_pledge
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
-    working_dir: /workspace/pledge-rest-api
+    working_dir: /workspace
     volumes:
-      - ./:/workspace
+      - ./api:/workspace
     command: bash -lc "pip install -q sqlmodel psycopg[binary] && python -m seeds.seed_demo"
     profiles: ["seed"]
 
+  # ---------- Application Services ----------
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: wp_api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://wp_user:wp_password@postgres:5432/wellness_pledge
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production}
+      WHOOP_CLIENT_ID: ${WHOOP_CLIENT_ID:-mock_client_id}
+      WHOOP_CLIENT_SECRET: ${WHOOP_CLIENT_SECRET:-mock_client_secret}
+      WHOOP_REDIRECT_URI: ${WHOOP_REDIRECT_URI:-http://localhost:8000/v1/auth/whoop/callback}
+      WHOOP_API_MODE: ${WHOOP_API_MODE:-mock}
+      WHOOP_MOCK_URL: http://whoop-mock:8001
+      CORS_ORIGINS: '["http://localhost:3000"]'
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DEBUG: ${DEBUG:-true}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  evaluator-worker:
+    build:
+      context: .
+      dockerfile: evaluator/Dockerfile
+    container_name: wp_evaluator_worker
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      API_BASE_URL: http://api:8000/v1
+      BEARER_TOKEN: ${EVALUATOR_BEARER_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2IiwiZXhwIjoxODAzMTkwODkzLCJ0eXBlIjoiYWNjZXNzIn0.1mReGASOfzWbn72Aik31OrpXvZsYSC9BReMa67SSl5A}
+    restart: unless-stopped
+    command: ["python", "worker.py"]
+
+  evaluator-scheduler:
+    build:
+      context: .
+      dockerfile: evaluator/Dockerfile
+    container_name: wp_evaluator_scheduler
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      API_BASE_URL: http://api:8000/v1
+      BEARER_TOKEN: ${EVALUATOR_BEARER_TOKEN:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2IiwiZXhwIjoxODAzMTkwODkzLCJ0eXBlIjoiYWNjZXNzIn0.1mReGASOfzWbn72Aik31OrpXvZsYSC9BReMa67SSl5A}
+    restart: unless-stopped
+    command: ["python", "scheduler.py"]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: application/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/v1
+        NEXT_PUBLIC_WHOOP_API_MODE: ${WHOOP_API_MODE:-mock}
+        NEXT_PUBLIC_WHOOP_MOCK_URL: http://localhost:8001
+    container_name: wp_frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev-nextauth-secret-change-in-production}
+      WHOOP_CLIENT_ID: ${WHOOP_CLIENT_ID:-mock_client_id}
+      WHOOP_CLIENT_SECRET: ${WHOOP_CLIENT_SECRET:-mock_client_secret}
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/v1
+      NEXT_PUBLIC_WHOOP_API_MODE: ${WHOOP_API_MODE:-mock}
+      NEXT_PUBLIC_WHOOP_MOCK_URL: http://localhost:8001
+      # Internal Docker URLs for server-side calls (NextAuth token exchange)
+      WHOOP_MOCK_INTERNAL_URL: http://whoop-mock:8001
+      API_INTERNAL_URL: http://api:8000/v1
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  whoop-mock:
+    build:
+      context: ./whoop-mock-service
+      dockerfile: Dockerfile
+    container_name: wp_whoop_mock
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8001
+      MOCK_CLIENT_ID: ${WHOOP_CLIENT_ID:-mock_client_id}
+      MOCK_CLIENT_SECRET: ${WHOOP_CLIENT_SECRET:-mock_client_secret}
+      JWT_SECRET: ${JWT_SECRET:-mock_jwt_secret_for_testing_only}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-100}
+      ERROR_SIMULATION_ENABLED: "false"
+      ERROR_RATE_PERCENT: "0"
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
 volumes:
   pgdata:
+  redisdata:

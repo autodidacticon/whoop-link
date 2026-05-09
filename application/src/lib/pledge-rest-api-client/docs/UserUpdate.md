@@ -1,0 +1,22 @@
+# UserUpdate
+
+
+## Properties
+
+Name | Type | Description | Notes
+------------ | ------------- | ------------- | -------------
+**username** | **string** | Username | [optional] [default to undefined]
+**email** | **string** | User email | [optional] [default to undefined]
+
+## Example
+
+```typescript
+import { UserUpdate } from './api';
+
+const instance: UserUpdate = {
+    username,
+    email,
+};
+```
+
+[[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
